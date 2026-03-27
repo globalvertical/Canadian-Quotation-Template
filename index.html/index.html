@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Vertical - Quotation System</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --primary-bg: #e6f2f2;
+            --header-bg: #d0e8e8;
+            --border-color: #000;
+            --text-red: #c00000;
+            --font-family: 'Times New Roman', Times, serif;
+        }
+
+        body {
+            font-family: var(--font-family);
+            margin: 0;
+            padding: 20px;
+            background-color: #f4f4f9;
+            font-size: 14px;
+        }
+
+        /* 控制面板样式 (屏幕显示，不参与导出) */
+        .control-panel {
+            background: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .control-panel button, .control-panel select, .control-panel input {
+            padding: 8px 15px;
+            font-size: 14px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            cursor: pointer;
+            font-family: var(--font-family);
+        }
+
+        .control-panel button {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            transition: 0.3s;
+        }
+
+        .control-panel button:hover { background-color: #45a049; }
+        .btn-danger { background-color: #f44336 !important; }
+        .btn-danger:hover { background-color: #da190b !important; }
+        .btn-blue { background-color: #2196F3 !important; }
+
+        /* 报价单主体样式 */
+        .quotation-wrapper {
+            background: #fff;
+            padding: 20px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            max-width: 1000px;
+            margin: 0 auto;
+            overflow-x: auto;
+        }
+
+        #export-area {
+            width: 100%;
+            background: #fff;
+            position: relative;
+        }
+
+        .logo-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .logo-header img {
+            height: 60px;
+            object-fit: contain;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+
+        th, td {
+            border: 1px solid var(--border-color);
+            padding: 8px;
+            text-align: center;
+            vertical-align: middle;
+            word-wrap: break-word;
+        }
+
+        .section-title {
+            background-color: var(--header-bg);
+            font-weight: bold;
+            font-size: 16px;
+        }
+
+        .sub-bg { background-color: var(--primary-bg); }
+        .text-red { color: var(--text-red); font-weight: bold; }
+        
+        input[type="text"], input[type="number"], input[type="date"] {
+            width: 90%;
+            padding: 5px;
+            border: 1px solid #eee;
+            text-align: center;
+            font-family: var(--font-family);
+            box-sizing: border-box;
+            background: transparent;
+        }
+
+        /* 隐藏无边框用于打印/导出外观 */
+        .exporting input, .exporting select {
+            border: none !important;
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            background: transparent !important;
+            color: #000;
+        }
+
+        .hidden-row { display: none !important; }
+
+        .yellow-bg { background-color: #ffff00; font-size: 16px; font-weight: bold; color: var(--text-red); }
+        
+        .remarks-section {
+            text-align: left;
+            padding: 10px;
+            background-color: #fae6e6;
+            color: var(--text-red);
+            font-weight: bold;
+            font-size: 13px;
+        }
+
+        /* 响应式设计：手机端 */
+        @media (max-width: 768px) {
+            .control-panel { flex-direction: column; align-items: stretch; }
+            .quotation-wrapper { padding: 5px; }
+            input[type="text"] { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="control-panel" data-html2canvas-ignore>
+        <select id="lang-toggle" onchange="switchLanguage()">
+            <option value="en">English (英文)</option>
+            <option value="zh">中文 (Chinese)</option>
+        </select>
+        
+        <input type="text" id="search-quote" placeholder="Search Client / 搜索客户名..." onkeyup="filterQuotes()">
+        <select id="saved-quotes" onchange="loadSelectedQuote()">
+            <option value="">-- Load Saved Quote / 读取已存报价 --</option>
+        </select>
+        
+        <button class="btn-blue" onclick="saveQuote()"><span data-i18n="btnSave">Save / 保存</span></button>
+        <button class="btn-danger" onclick="deleteQuote()"><span data-i18n="btnDelete">Delete / 删除</span></button>
+        <button onclick="exportImage()"><span data-i18n="btnImg">Export Image / 导出高清图</span></button>
+        <button onclick="exportExcel()"><span data-i18n="btnExcel">Export Excel / 导出Excel</span></button>
+        <button class="btn-blue" onclick="calculateTotals()"><span data-i18n="btnCalc">Calculate Total / 计算总和</span></button>
+    </div>
+
+    <div class="quotation-wrapper">
+        <div id="export-area">
+            
+            <div class="logo-header">
+                <img id="company-logo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" alt="Global Vertical Logo" style="width: 150px; height: auto;">
+                <div style="text-align: right;">
+                    <h3 style="margin:0;"><span data-i18n="docTitle">QUOTATION</span></h3>
+                    <p style="margin:5px 0;">Date: <input type="date" id="q_date"></p>
+                </div>
+            </div>
+
+            <table id="main-table">
+                <colgroup>
+                    <col style="width: 25%;">
+                    <col style="width: 35%;">
+                    <col style="width: 40%;">
+                </colgroup>
+                
+                <tr>
+                    <td class="sub-bg"><strong data-i18n="quoter">Quoter</strong></td>
+                    <td><input type="text" id="q_quoter"></td>
+                    <td rowspan="4" style="vertical-align: top; text-align: left; padding: 10px;">
+                        <strong data-i18n="validity">Validity:</strong> <input type="text" id="q_validity" style="width:100%;"><br><br>
+                        <strong data-i18n="remarkLabel">Routing Remarks:</strong><br>
+                        POL: <input type="text" id="q_pol" style="width: 80%;"><br>
+                        POD: <input type="text" id="q_pod" style="width: 80%;"><br>
+                        Ship Name & Voyage: <input type="text" id="q_ship" style="width: 60%;">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="sub-bg"><strong data-i18n="client">Client Name</strong></td>
+                    <td><input type="text" id="q_client"></td>
+                </tr>
+                <tr>
+                    <td class="sub-bg"><strong data-i18n="product">Product Name</strong></td>
+                    <td><input type="text" id="q_product"></td>
+                </tr>
+                <tr>
+                    <td class="sub-bg"><strong data-i18n="container">Container Details</strong></td>
+                    <td>
+                        Type: <select id="q_cnt_type" style="width:60px;">
+                            <option value="20GP">20GP</option>
+                            <option value="40GP">40GP</option>
+                            <option value="40HQ">40HQ</option>
+                            <option value="45HQ">45HQ</option>
+                        </select>
+                        × Qty: <input type="number" id="q_cnt_qty" value="1" style="width:50px;">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="sub-bg"><strong data-i18n="term">Price Term</strong></td>
+                    <td>
+                        <select id="q_term" onchange="handleLogic()">
+                            <option value="FOB">FOB</option>
+                            <option value="EXW">EXW</option>
+                        </select>
+                    </td>
+                    <td id="row-loading" class="hidden-row">
+                        <strong data-i18n="loadingAddr">Loading Address:</strong> <input type="text" id="q_loading_addr" style="width: 60%;">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="sub-bg"><strong data-i18n="service">Service Type</strong></td>
+                    <td>
+                        <select id="q_service" onchange="handleLogic()">
+                            <option value="Port to Port">Port to Port</option>
+                            <option value="DAP">DAP</option>
+                            <option value="DDP">DDP</option>
+                        </select>
+                    </td>
+                    <td id="row-unloading" class="hidden-row">
+                        <strong data-i18n="unloadingAddr">Unloading Address:</strong> <input type="text" id="q_unloading_addr" style="width: 50%;"><br>
+                        <span id="row-hscode" class="hidden-row text-red">
+                            <strong data-i18n="hscode">Value & HS CODE:</strong> <input type="text" id="q_hscode" style="width: 50%;">
+                        </span>
+                    </td>
+                </tr>
+
+                <tbody id="sec-departure" class="hidden-row">
+                    <tr><td colspan="3" class="section-title" data-i18n="depCharges">Departure Charges</td></tr>
+                    <tr>
+                        <td class="sub-bg" data-i18n="truckFee">Truck Fee</td>
+                        <td><input type="number" class="calc-dep" id="f_truck"></td>
+                        <td class="text-red" data-i18n="truckDesc">Pick up from supplier to departure port</td>
+                    </tr>
+                    <tr>
+                        <td class="sub-bg" data-i18n="expCustoms">Export Customs Clearance Fee</td>
+                        <td><input type="number" class="calc-dep" id="f_exp_cus"></td>
+                        <td></td>
+                    </tr>
+                    <tr>
+                        <td class="sub-bg" data-i18n="docFee">Documentation Fee</td>
+                        <td><input type="number" class="calc-dep" id="f_doc"></td>
+                        <td></td>
+                    </tr>
+                    <tr>
+                        <td class="sub-bg" data-i18n="telexFee">Telex Release Fee</td>
+                        <td><input type="number" class="calc-dep" id="f_telex"></td>
+                        <td></td>
+                    </tr>
+                    <tr>
+                        <td class="sub-bg" data-i18n="thcFee">Departure Terminal Handing Charges</td>
+                        <td><input type="number" class="calc-dep" id="f_thc"></td>
+                        <td class="text-red" data-i18n="thcDesc">Local handling fees incurred at port</td>
+                    </tr>
+                    <tr>
+                        <td class="sub-bg"><strong data-i18n="subDep">Subtotal (Departure)</strong></td>
+                        <td colspan="2"><input type="text" id="t_dep" readonly style="font-weight:bold; color:red;"></td>
+                    </tr>
+                </tbody>
+
+                <tbody>
+                    <tr><td colspan="3" class="section-title" data-i18n="oceanFreight">OCEAN FREIGHT</td></tr>
+                    <tr>
+                        <td class="sub-bg"><strong data-i18n="containerTypeLabel">Container type</strong></td>
+                        <td class="sub-bg"><strong data-i18n="freightLabel">Freight</strong></td>
+                        <td class="sub-bg"><strong data-i18n="serviceDescLabel">Service Description</strong></td>
+                    </tr>
+                    <tr>
+                        <td><span id="disp_cnt_type">40GP</span></td>
+                        <td><input type="number" class="calc-ocean" id="f_ocean"></td>
+                        <td class="text-red"><input type="text" id="q_ocean_desc" placeholder="Including basic freight..."></td>
+                    </tr>
+                    <tr>
+                        <td colspan="3" class="sub-bg" style="font-size:12px;" data-i18n="oceanNotice">
+                            The above-mentioned charges must be prepaid to our company at the time pickup is arranged, to enable us to remit the funds to the respective shipping lines and trucking companies.
+                        </td>
+                    </tr>
+                </tbody>
+
+                <tbody id="sec-destination" class="hidden-row">
+                    <tr><td colspan="3" class="section-title" data-i18n="destCharges">Destination Charges</td></tr>
+                    <tr>
+                        <td class="sub-bg" data-i18n="aci">ACI declaration</td>
+                        <td><input type="number" class="calc-dest" id="f_aci"></td>
+                        <td class="text-red" data-i18n="aciDesc">Electronic manifest filing for Canada customs</td>
+                    </tr>
+                    <tr>
+                        <td class="sub-bg" data-i18n="destDoc">Document Fee</td>
+                        <td><input type="number" class="calc-dest" id="f_dest_doc"></td>
+                        <td class="text-red" data-i18n="destDocDesc">Administrative charge by customs broker</td>
+                    </tr>
+                    <tr>
+                        <td class="sub-bg" data-i18n="impCustoms">Customs Clearance Fee</td>
+                        <td><input type="number" class="calc-dest" id="f_imp_cus"></td>
+                        <td class="text-red" data-i18n="impCusDesc">Government charges and broker fees</td>
+                    </tr>
+                    <tr>
+                        <td class="sub-bg" data-i18n="destThc">Terminal Handling</td>
+                        <td><input type="number" class="calc-dest" id="f_dest_thc"></td>
+                        <td class="text-red" data-i18n="destThcDesc">Local terminal handling at arrival ramp</td>
+                    </tr>
+                    <tr>
+                        <td class="sub-bg" data-i18n="localTruck">Local Trucking to Final Delivery</td>
+                        <td><input type="number" class="calc-dest" id="f_local_truck"></td>
+                        <td class="text-red"><input type="text" id="q_truck_desc" placeholder="Ramp pick-up, chassis usage..."></td>
+                    </tr>
+                    <tr>
+                        <td class="sub-bg"><strong data-i18n="subDest">Subtotal (Destination)</strong></td>
+                        <td colspan="2"><input type="text" id="t_dest" readonly style="font-weight:bold; color:red;"></td>
+                    </tr>
+
+                    <tr><td colspan="3" class="section-title" data-i18n="gstDuty">GST & Duty</td></tr>
+                    <tr>
+                        <td class="sub-bg" data-i18n="impDuty">Import Duty</td>
+                        <td><input type="number" class="calc-tax" id="f_duty"></td>
+                        <td class="text-red"><input type="text" id="q_duty_desc" placeholder="e.g. 6.5% of the goods value"></td>
+                    </tr>
+                    <tr>
+                        <td class="sub-bg" data-i18n="gst">GST</td>
+                        <td><input type="number" class="calc-tax" id="f_gst"></td>
+                        <td class="text-red"><input type="text" id="q_gst_desc" placeholder="e.g. 5% of the goods value"></td>
+                    </tr>
+                    <tr>
+                        <td colspan="3" class="yellow-bg" data-i18n="paymentNotice">
+                            Destination port charges must be paid one week prior to arrival, while taxes must be paid three days after vessel discharge but before customs clearance.
+                        </td>
+                    </tr>
+                </tbody>
+
+                <tbody>
+                    <tr>
+                        <td class="section-title"><strong data-i18n="totalCharges">Total Charges</strong></td>
+                        <td class="section-title" style="color:red; font-size: 18px; font-weight: bold;"><span id="t_grand_total">0.00</span></td>
+                        <td class="section-title"><span id="t_term_disp">FOB</span></td>
+                    </tr>
+                    <tr><td colspan="3" class="section-title">⚠️ <span data-i18n="addCharges">Possible Additional Charges (At Cost, If Incurred)</span></td></tr>
+                    <tr>
+                        <td colspan="3" class="text-red" style="font-size:12px; text-align:center;" data-i18n="addNotice">
+                            The following are not included but may apply if delays occur beyond standard allowances. Please notify the consignee to help prevent these charges:
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="text-red" data-i18n="waitingFee">Driver Waiting at Delivery Site:</td>
+                        <td colspan="2" class="text-red" data-i18n="waitingDesc">First 1 hour free, then $75/hour afterwards</td>
+                    </tr>
+                    <tr>
+                        <td class="text-red" data-i18n="storageFee">Storage at CN/CP Rail Terminal:</td>
+                        <td colspan="2" class="text-red" data-i18n="storageDesc">$65/day if container is not picked up within free time</td>
+                    </tr>
+                    <tr>
+                        <td class="text-red" data-i18n="prepullFee">Prepull Fee (if coordination requires pre-move):</td>
+                        <td colspan="2" class="text-red" data-i18n="prepullDesc">$200 per container</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="remarks-section">
+                <h3 style="text-align: center; color: black; margin-top: 5px;">📌 <span data-i18n="remarksTitle">Remarks / Note</span></h3>
+                <ol id="remarks-list">
+                    </ol>
+            </div>
+
+        </div>
+    </div>
+
+<script>
+    // --- 语言字典 ---
+    const dict = {
+        "en": {
+            "btnSave": "Save", "btnDelete": "Delete", "btnImg": "Export Image", "btnExcel": "Export Excel", "btnCalc": "Calculate Total",
+            "docTitle": "QUOTATION", "quoter": "Quoter", "validity": "Validity:", "remarkLabel": "Routing:",
+            "client": "Client Name", "product": "Product Name", "container": "Container Details",
+            "term": "Price Term", "loadingAddr": "Loading Address:", "service": "Service Type",
+            "unloadingAddr": "Unloading Address:", "hscode": "Value of Goods & HS CODE:",
+            "depCharges": "Departure Charges", "truckFee": "Truck Fee", "truckDesc": "Pick up from departure port/Send back from supplier",
+            "expCustoms": "Export Customs Clearance Fee", "docFee": "Documentation Fee", "telexFee": "Telex Release Fee",
+            "thcFee": "Departure Terminal Handing Charges", "thcDesc": "Local handling fees incurred at departure port",
+            "subDep": "Subtotal (Departure)", "oceanFreight": "OCEAN FREIGHT", "containerTypeLabel": "Container type",
+            "freightLabel": "Freight", "serviceDescLabel": "Service Description",
+            "oceanNotice": "The above-mentioned charges must be prepaid to our company at the time pickup is arranged...",
+            "destCharges": "Destination Charges", "aci": "ACI declaration", "aciDesc": "Electronic manifest filing for Canada customs",
+            "destDoc": "Document Fee", "destDocDesc": "Administrative charge by a customs broker",
+            "impCustoms": "Customs Clearance Fee", "impCusDesc": "Government charges and broker's service fees",
+            "destThc": "Terminal Handling", "destThcDesc": "Local terminal handling at arrival ramp",
+            "localTruck": "Local Trucking to Final Delivery", "subDest": "Subtotal (Destination)",
+            "gstDuty": "GST & Duty", "impDuty": "Import Duty", "gst": "GST",
+            "paymentNotice": "Destination port charges must be paid one week prior to arrival, while taxes must be paid three days after vessel discharge but before customs clearance.",
+            "totalCharges": "Total Charges", "addCharges": "Possible Additional Charges (At Cost, If Incurred)",
+            "addNotice": "The following are not included but may apply if delays occur beyond standard allowances...",
+            "waitingFee": "Driver Waiting at Delivery Site:", "waitingDesc": "First 1 hour free, then $75/hour afterwards",
+            "storageFee": "Storage at CN/CP Rail Terminal:", "storageDesc": "$65/day if container is not picked up within free time",
+            "prepullFee": "Prepull Fee (if coordination requires pre-move):", "prepullDesc": "$200 per container",
+            "remarksTitle": "Remarks",
+            "notes": [
+                "Validity: Rates are valid for the specified period and may vary with market changes.",
+                "Container Type: Ensure the correct container type (e.g., 20GP, 40GP, 40HQ) matches your needs.",
+                "Follow weight and volume restrictions to avoid extra charges.",
+                "Quotation includes specific locations. Changes may incur additional fees.",
+                "Delivery to residential/private addresses is unavailable for heavy/large shipments. Commercial locations only.",
+                "Demurrage, detention, or delays caused by documentation issues are not included.",
+                "Solid wood products or solid wood packaging require fumigation and commodity inspection."
+            ]
+        },
+        "zh": {
+            "btnSave": "保存报价", "btnDelete": "删除报价", "btnImg": "导出高清图片", "btnExcel": "导出Excel表格", "btnCalc": "计算金额",
+            "docTitle": "报价单", "quoter": "报价人", "validity": "价格有效期:", "remarkLabel": "航线信息:",
+            "client": "客户名称", "product": "产品名称", "container": "集装箱明细",
+            "term": "价格条款", "loadingAddr": "提柜地址:", "service": "服务类型",
+            "unloadingAddr": "卸柜地址:", "hscode": "货值和海关编码:",
+            "depCharges": "起运港/国内费用 (Departure Charges)", "truckFee": "拖车费", "truckDesc": "从工厂提货到起运港",
+            "expCustoms": "出口报关费", "docFee": "文件费", "telexFee": "电放费",
+            "thcFee": "起运港码头操作费 (THC)", "thcDesc": "货物装船前在港口产生的杂费",
+            "subDep": "国内费用小计", "oceanFreight": "海运费 (OCEAN FREIGHT)", "containerTypeLabel": "集装箱柜型",
+            "freightLabel": "运费金额", "serviceDescLabel": "服务说明",
+            "oceanNotice": "上述费用必须在安排提货时预付给我司，以便我们向船公司和车队汇款。",
+            "destCharges": "目的港/国外费用 (Destination Charges)", "aci": "ACI 申报费", "aciDesc": "加拿大海关电子舱单申报",
+            "destDoc": "目的港文件费", "destDocDesc": "清关代理处理文件的行政费用",
+            "impCustoms": "进口清关费", "impCusDesc": "政府收费和清关代理服务费",
+            "destThc": "目的港码头费", "destThcDesc": "抵达拆柜/场站的当地码头处理费",
+            "localTruck": "派送拖车费", "subDest": "目的港费用小计",
+            "gstDuty": "进口税金 (GST & Duty)", "impDuty": "进口关税 (Import Duty)", "gst": "消费税 (GST)",
+            "paymentNotice": "目的港费用必须在船到港前一周支付，而税金必须在卸船后、清关前三天内支付。",
+            "totalCharges": "总费用合计", "addCharges": "可能产生的额外费用 (实报实销)",
+            "addNotice": "以下费用不包含在内，若超出标准免费时间将产生。请通知收货人协助避免：",
+            "waitingFee": "送货地司机等待费:", "waitingDesc": "首小时免费，之后 $75/小时",
+            "storageFee": "铁路/码头仓储费 (Storage):", "storageDesc": "若未在免堆期内提柜，按 $65/天收取",
+            "prepullFee": "预提柜费 (Prepull Fee):", "prepullDesc": "若需要协调提前移动，按 $200/柜收取",
+            "remarksTitle": "注意事项",
+            "notes": [
+                "1. 有效期：费率在指定期间内有效，并可能随市场变化而变动。",
+                "2. 柜型：请确保选择的柜型(如20GP, 40GP)符合您的实际需求。",
+                "3. 遵循限重和体积限制，以免产生超重/超体积费用。",
+                "4. 报价基于指定地点。任何地址变更可能会产生额外费用。",
+                "5. 沉重/大型货物不支持派送到私人住宅地址，仅限商业地址。",
+                "6. 不包含因文件问题导致的堆存费(Demurrage)、滞箱费(Detention)或延误费。",
+                "7. 实木产品或实木包装需进行熏蒸和商检。"
+            ]
+        }
+    };
+
+    let currentLang = 'en';
+
+    function switchLanguage() {
+        currentLang = document.getElementById('lang-toggle').value;
+        const els = document.querySelectorAll('[data-i18n]');
+        els.forEach(el => {
+            const key = el.getAttribute('data-i18n');
+            if (dict[currentLang][key]) {
+                el.innerText = dict[currentLang][key];
+            }
+        });
+        // 更新Remarks列表
+        const ul = document.getElementById('remarks-list');
+        ul.innerHTML = '';
+        dict[currentLang].notes.forEach(note => {
+            const li = document.createElement('li');
+            li.innerText = note;
+            ul.appendChild(li);
+        });
+    }
+
+    // --- 界面交互逻辑 ---
+    function handleLogic() {
+        const term = document.getElementById('q_term').value;
+        const service = document.getElementById('q_service').value;
+        
+        // EXW vs FOB
+        const rowLoading = document.getElementById('row-loading');
+        const secDep = document.getElementById('sec-departure');
+        if (term === 'EXW') {
+            rowLoading.classList.remove('hidden-row');
+            secDep.classList.remove('hidden-row');
+        } else {
+            rowLoading.classList.add('hidden-row');
+            secDep.classList.add('hidden-row');
+        }
+
+        // DAP/DDP vs Port to Port
+        const rowUnload = document.getElementById('row-unloading');
+        const rowHs = document.getElementById('row-hscode');
+        const secDest = document.getElementById('sec-destination');
+        if (service === 'DAP' || service === 'DDP') {
+            rowUnload.classList.remove('hidden-row');
+            rowHs.classList.remove('hidden-row');
+            secDest.classList.remove('hidden-row');
+        } else {
+            rowUnload.classList.add('hidden-row');
+            rowHs.classList.add('hidden-row');
+            secDest.classList.add('hidden-row');
+        }
+
+        // 同步显示柜型
+        document.getElementById('disp_cnt_type').innerText = document.getElementById('q_cnt_type').value;
+
+        // 更新总结显示标签
+        document.getElementById('t_term_disp').innerText = term + " & " + service;
+        
+        calculateTotals();
+    }
+
+    document.getElementById('q_cnt_type').addEventListener('change', handleLogic);
+
+    // --- 计算金额 ---
+    function sumClass(className) {
+        let sum = 0;
+        document.querySelectorAll('.' + className).forEach(el => {
+            if(el.value && !isNaN(el.value)) sum += parseFloat(el.value);
+        });
+        return sum;
+    }
+
+    function calculateTotals() {
+        const term = document.getElementById('q_term').value;
+        const service = document.getElementById('q_service').value;
+        
+        let depTotal = 0, oceanTotal = 0, destTotal = 0, taxTotal = 0;
+
+        // 如果是 EXW 计算国内
+        if(term === 'EXW') {
+            depTotal = sumClass('calc-dep');
+            document.getElementById('t_dep').value = depTotal.toFixed(2);
+        } else {
+            document.getElementById('t_dep').value = "";
+        }
+
+        // 海运费
+        oceanTotal = sumClass('calc-ocean');
+
+        // 如果是 DAP/DDP 计算目的港
+        if(service === 'DAP' || service === 'DDP') {
+            destTotal = sumClass('calc-dest');
+            taxTotal = sumClass('calc-tax');
+            document.getElementById('t_dest').value = (destTotal + taxTotal).toFixed(2);
+        } else {
+            document.getElementById('t_dest').value = "";
+        }
+
+        const grandTotal = depTotal + oceanTotal + destTotal + taxTotal;
+        document.getElementById('t_grand_total').innerText = grandTotal.toFixed(2);
+    }
+
+    // --- 数据持久化 (LocalStorage) ---
+    function getFormData() {
+        const inputs = document.querySelectorAll('#export-area input, #export-area select');
+        const data = {};
+        inputs.forEach(input => {
+            if(input.id) data[input.id] = input.value;
+        });
+        return data;
+    }
+
+    function setFormData(data) {
+        Object.keys(data).forEach(key => {
+            const el = document.getElementById(key);
+            if(el) el.value = data[key];
+        });
+        handleLogic();
+    }
+
+    function saveQuote() {
+        const client = document.getElementById('q_client').value.trim() || 'Unknown_Client';
+        const date = document.getElementById('q_date').value || new Date().toISOString().split('T')[0];
+        const id = `Quote_${client}_${date}_${new Date().getTime()}`;
+        
+        const data = getFormData();
+        localStorage.setItem(id, JSON.stringify(data));
+        alert(currentLang === 'en' ? 'Quotation Saved Successfully!' : '报价保存成功！');
+        refreshQuoteList();
+    }
+
+    function refreshQuoteList(filter = '') {
+        const select = document.getElementById('saved-quotes');
+        select.innerHTML = '<option value="">-- Load Saved Quote / 读取已存报价 --</option>';
+        
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key.startsWith('Quote_')) {
+                if (filter && !key.toLowerCase().includes(filter.toLowerCase())) continue;
+                const opt = document.createElement('option');
+                opt.value = key;
+                opt.text = key.replace('Quote_', '').replace(/_\d+$/, ''); // 美化显示
+                select.appendChild(opt);
+            }
+        }
+    }
+
+    function filterQuotes() {
+        refreshQuoteList(document.getElementById('search-quote').value);
+    }
+
+    function loadSelectedQuote() {
+        const key = document.getElementById('saved-quotes').value;
+        if (!key) return;
+        const data = JSON.parse(localStorage.getItem(key));
+        if (data) setFormData(data);
+    }
+
+    function deleteQuote() {
+        const key = document.getElementById('saved-quotes').value;
+        if (!key) {
+            alert(currentLang === 'en' ? 'Please select a quote to delete.' : '请先选择要删除的报价。');
+            return;
+        }
+        if (confirm(currentLang === 'en' ? 'Are you sure to delete this quote?' : '确定要删除此报价吗？')) {
+            localStorage.removeItem(key);
+            refreshQuoteList();
+            alert(currentLang === 'en' ? 'Deleted!' : '已删除！');
+        }
+    }
+
+    // --- 导出高清图片 ---
+    function exportImage() {
+        calculateTotals();
+        const exportArea = document.getElementById('export-area');
+        exportArea.classList.add('exporting'); // 隐藏边框
+        
+        // 使用 html2canvas，缩放级别 scale 设置为 3 以保证高清
+        html2canvas(exportArea, { scale: 3, useCORS: true, backgroundColor: "#ffffff" }).then(canvas => {
+            const link = document.createElement('a');
+            link.download = `Quotation_${document.getElementById('q_client').value}.png`;
+            link.href = canvas.toDataURL('image/png', 1.0);
+            link.click();
+            exportArea.classList.remove('exporting');
+        });
+    }
+
+    // --- 导出为严格格式的 Excel ---
+    function exportExcel() {
+        calculateTotals();
+        
+        // 抓取并克隆当前可视的表格
+        const exportArea = document.getElementById('export-area');
+        const clone = exportArea.cloneNode(true);
+        
+        // 将克隆节点里的 input 和 select 转换为纯文本，防止Excel显示丑陋的输入框
+        const inputs = clone.querySelectorAll('input, select');
+        inputs.forEach(el => {
+            const span = document.createElement('span');
+            span.innerText = el.value || el.innerText || '';
+            if (el.tagName === 'SELECT') {
+                span.innerText = el.options[el.selectedIndex]?.text || '';
+            }
+            el.parentNode.replaceChild(span, el);
+        });
+
+        // 移除隐藏行，防止被导出
+        const hiddenRows = clone.querySelectorAll('.hidden-row');
+        hiddenRows.forEach(row => row.parentNode.removeChild(row));
+
+        const htmlContent = clone.innerHTML;
+
+        // 拼接成含有 MSO (Microsoft Office) 格式标记的完整 HTML，以控制字体、行高、居中等
+        // mso-column-width 定义列宽，行高通过 CSS height: 30pt; 控制
+        const excelMarkup = `
+            <html xmlns:o="urn:schemas-microsoft-com:office:office" 
+                  xmlns:x="urn:schemas-microsoft-com:office:excel" 
+                  xmlns="http://www.w3.org/TR/REC-html40">
+            <head>
+                <meta charset="utf-8">
+                <style>
+                    table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+                    td, th { 
+                        border: 0.5pt solid windowtext; 
+                        height: 30pt; 
+                        font-family: "Times New Roman", Times, serif; 
+                        text-align: center; 
+                        vertical-align: middle; 
+                        white-space: normal; 
+                        word-wrap: break-word;
+                        font-size: 11pt;
+                    }
+                    /* 将列宽设定为近似45个字符的宽度，即 350px 左右 */
+                    col { mso-column-width: 350; width: 350px; }
+                    .section-title { background-color: #d0e8e8; font-weight: bold; }
+                    .sub-bg { background-color: #e6f2f2; }
+                    .text-red { color: #c00000; }
+                    .yellow-bg { background-color: #ffff00; color: #c00000; font-weight: bold; }
+                </style>
+                </head>
+            <body>
+                ${htmlContent}
+            </body>
+            </html>
+        `;
+
+        // 转换为 Blob 下载为 .xls 文件
+        const blob = new Blob([excelMarkup], { type: 'application/vnd.ms-excel;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `Quotation_${document.getElementById('q_client').value || 'File'}.xls`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    // 初始化
+    window.onload = function() {
+        document.getElementById('q_date').value = new Date().toISOString().split('T')[0];
+        switchLanguage();
+        handleLogic();
+        refreshQuoteList();
+        
+        // 监听所有带 calc 类的输入框，自动触发计算
+        document.querySelectorAll('input').forEach(input => {
+            if(input.className.includes('calc-')) {
+                input.addEventListener('input', calculateTotals);
+            }
+        });
+    };
+
+</script>
+</body>
+</html>
